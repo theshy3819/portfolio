@@ -1,0 +1,12 @@
+const assert = require('node:assert/strict');
+const {parse} = require('../browser-extension/parser.js');
+assert.deepEqual(parse('Current session\nResets in 2 hr\n28% used\nWeekly limits\nAll models\n61% used').map(w=>[w.key,w.usedPercent]), [['five_hour',28],['seven_day',61]]);
+assert.deepEqual(parse('현재 세션\n2시간 후 초기화\n37% 사용됨\n주간 한도\n모든 모델\n72% 사용됨\nSonnet만\n20% 남음').map(w=>[w.key,w.usedPercent]), [['five_hour',37],['seven_day',72],['seven_day_sonnet',80]]);
+assert.equal(parse('Extra usage\n40% used').length,0);
+assert.equal(parse('Current session\n101% used').length,0);
+assert.equal(parse('Current session\n28% used\n29% used').length,1);
+assert.equal(parse('Current session\n28% used\nExtra usage\n70% used').length,1);
+assert.equal(parse('Some other screen\n28% used').length,0);
+assert.equal(parse('Current session\n28% used')[0].resetsAt,null);
+assert.equal(parse('현재 세션\n2시간 후 초기화\n37% 사용됨')[0].resetText,'2시간 후 초기화');
+console.log('9 browser parser checks passed');

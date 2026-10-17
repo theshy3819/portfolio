@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+.vs/
+dist/
+*.user
+*.log
+config.json
+state/
+.dotnet-home/
+.nuget-packages/
+*.backup-*
