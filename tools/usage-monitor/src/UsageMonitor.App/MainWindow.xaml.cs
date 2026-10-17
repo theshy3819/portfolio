@@ -5,11 +5,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using UsageMonitor.Core;
@@ -93,7 +95,33 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
     private static Brush Color(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
-    private static TextBlock Text(string value, double size = 12, string color = "#798079") => new() { Text = value, FontSize = size, Foreground = Color(color), TextWrapping = TextWrapping.Wrap };
+    private static TextBlock Text(string value, double size = 12, string color = "#85857F") => new() { Text = value, FontSize = size, Foreground = Color(color), TextWrapping = TextWrapping.Wrap };
+
+    private void DragHeader(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left && e.LeftButton == MouseButtonState.Pressed)
+        {
+            try { DragMove(); }
+            catch (InvalidOperationException) { }
+        }
+    }
+
+    private void CopyUsageClick(object sender, RoutedEventArgs e)
+    {
+        var summary = new StringBuilder("구독 사용량");
+        var now = DateTimeOffset.UtcNow;
+        foreach (var profile in settings.Profiles)
+        {
+            summary.AppendLine().AppendLine().AppendLine(profile.Label);
+            var snapshot = Read(profile);
+            if (snapshot is null || snapshot.Windows.Count == 0) { summary.Append("사용량 응답 대기"); continue; }
+            foreach (var window in snapshot.Windows)
+                summary.AppendLine(window.Expired(now) ? window.Label + ": 갱신 대기" : $"{window.Label}: {window.RemainingPercent:0.#}% 남음");
+            summary.Append("마지막 확인: ").Append(snapshot.ObservedAt.ToLocalTime().ToString("MM/dd HH:mm"));
+        }
+        Clipboard.SetText(summary.ToString());
+        Footer.Text = "현재 사용량을 복사했습니다.";
+    }
 
     private UsageSnapshot? Read(Profile p)
     {
@@ -113,32 +141,53 @@ public partial class MainWindow : Window
         foreach (var profile in settings.Profiles)
         {
             var snapshot = Read(profile);
-            var border = new Border { Background = Color("#FFFFFF"), BorderBrush = Color("#E1E3DC"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13), Padding = new Thickness(17, 12, 17, 12), Margin = new Thickness(0, 0, 0, 10) };
+            var border = new Border { BorderBrush = Color("#333330"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 19), Margin = new Thickness(0, 0, 6, 18) };
             var content = new StackPanel();
             border.Child = content;
-            var title = Text(profile.Label, 15, "#273830"); title.FontWeight = FontWeights.Bold;
+            var title = Text(profile.Label, 15, "#DDDDD6"); title.FontWeight = FontWeights.SemiBold;
             content.Children.Add(title);
             var account = snapshot?.Account ?? (profile.Kind == "claude" ? ClaudeSetup.ReadAccount(profile.ConfigDirectory!) : null);
-            content.Children.Add(Text(account ?? (profile.Kind == "browser" ? "브라우저 계정 연결 대기" : "계정 확인 중"), 10));
+            var accountLabel = Text(account ?? (profile.Kind == "browser" ? "브라우저 계정 연결 대기" : "계정 확인 중"), 10);
+            accountLabel.Margin = new Thickness(0, 4, 0, 0); content.Children.Add(accountLabel);
             bool stale = snapshot is not null && now - snapshot.ObservedAt > TimeSpan.FromMinutes(5);
             if (snapshot is not null && snapshot.Windows.Count > 0)
             {
                 foreach (var window in snapshot.Windows)
                 {
                     bool expired = window.Expired(now);
-                    var row = new DockPanel { Margin = new Thickness(0, 9, 0, 3) };
+                    var row = new Grid { Margin = new Thickness(0, 15, 0, 6) };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 180 });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     string percent = expired ? "갱신 대기" : $"{window.RemainingPercent:0.#}% 남음";
-                    var value = Text(percent, 14, expired || stale ? "#8C928A" : window.RemainingPercent <= 10 ? "#B84A35" : window.RemainingPercent <= 20 ? "#A67722" : "#356E55");
-                    value.FontWeight = FontWeights.Bold;
-                    value.SetValue(DockPanel.DockProperty, Dock.Right);
-                    row.Children.Add(value); row.Children.Add(Text(window.Label, 12, "#49564F"));
+                    var value = Text(percent, 13, expired || stale ? "#85857F" : window.RemainingPercent <= 10 ? "#E39283" : window.RemainingPercent <= 20 ? "#D8BB7D" : "#DDDDD6");
+                    value.FontWeight = FontWeights.SemiBold;
+                    value.Margin = new Thickness(10, 0, 0, 0);
+                    value.VerticalAlignment = VerticalAlignment.Center;
+                    Grid.SetColumn(value, 2);
+                    row.Children.Add(value);
+                    var label = Text(window.Label == "5시간" ? "세션 한도" : window.Label, 13, "#BDBDB4");
+                    label.VerticalAlignment = VerticalAlignment.Center;
+                    label.TextWrapping = TextWrapping.NoWrap;
+                    label.TextTrimming = TextTrimming.CharacterEllipsis;
+                    label.ToolTip = window.Label;
+                    label.Margin = new Thickness(0, 0, 10, 0);
+                    row.Children.Add(label);
+                    string resetText = window.ResetsAt is { } reset
+                        ? expired ? "재설정 확인 중" : (reset - now).TotalSeconds < 60 ? "1분 이내 재설정" : Duration(reset - now) + " 후 재설정"
+                        : window.ResetText ?? "";
+                    var resetLabel = Text(resetText, 11);
+                    resetLabel.TextWrapping = TextWrapping.NoWrap;
+                    resetLabel.TextTrimming = TextTrimming.CharacterEllipsis;
+                    resetLabel.VerticalAlignment = VerticalAlignment.Center;
+                    resetLabel.ToolTip = window.ResetsAt is { } timestamp ? timestamp.ToLocalTime().ToString("MM/dd HH:mm") : window.ResetText;
+                    Grid.SetColumn(resetLabel, 1); row.Children.Add(resetLabel);
                     content.Children.Add(row);
-                    var track = new Grid { Height = 5, Background = Color("#EDF0E8"), ClipToBounds = true };
-                    var bar = new Border { Background = value.Foreground, HorizontalAlignment = HorizontalAlignment.Left, Height = 5, CornerRadius = new CornerRadius(2) };
+                    var track = new Grid { Height = 7, ClipToBounds = true };
+                    track.Children.Add(new Border { Background = Color("#15203B"), BorderBrush = Color("#233052"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) });
+                    var bar = new Border { Background = Color(expired || stale ? "#686863" : "#547DD1"), HorizontalAlignment = HorizontalAlignment.Left, Height = 7, CornerRadius = new CornerRadius(4) };
                     track.SizeChanged += (_, _) => bar.Width = expired ? 0 : track.ActualWidth * window.RemainingPercent / 100;
                     track.Children.Add(bar); content.Children.Add(track);
-                    string resetText = window.ResetsAt is { } reset ? expired ? "초기화 시각 경과 · 새 응답을 기다리는 중" : "초기화까지 " + Duration(reset - now) + " · " + reset.ToLocalTime().ToString("MM/dd HH:mm") : window.ResetText ?? "초기화 시각 정보 없음";
-                    var resetLabel = Text(resetText, 10); resetLabel.Margin = new Thickness(0, 4, 0, 0); content.Children.Add(resetLabel);
                 }
                 if (settings.Notifications && !demo)
                     foreach (var alert in thresholds.Observe(snapshot, now)) tray.ShowBalloonTip(5000, profile.Label, alert, Forms.ToolTipIcon.Warning);
@@ -151,18 +200,21 @@ public partial class MainWindow : Window
             }
             if (snapshot?.ContextRemainingPercent is { } context)
             {
-                var contextText = Text($"이 대화의 컨텍스트 {context:0}% 남음 · 구독 한도와 별도", 10); contextText.Margin = new Thickness(0, 11, 0, 0); content.Children.Add(contextText);
+                var contextRow = new DockPanel { Margin = new Thickness(0, 15, 0, 0) };
+                var contextValue = Text($"{context:0}% 남음", 11, "#BDBDB4"); DockPanel.SetDock(contextValue, Dock.Right);
+                contextRow.Children.Add(contextValue); contextRow.Children.Add(Text("이 대화의 컨텍스트", 11));
+                content.Children.Add(contextRow);
             }
             if (snapshot is not null)
             {
                 string age = Duration(now - snapshot.ObservedAt);
-                var updated = Text((stale ? "이전 관측값 · " : "") + $"마지막 확인 {age} 전", 10, stale ? "#A67722" : "#8E958E");
-                updated.Margin = new Thickness(0, 7, 0, 0); content.Children.Add(updated);
+                var updated = Text((stale ? "이전 관측값 · " : "") + $"마지막 확인 {age} 전", 10, stale ? "#C9AD73" : "#777770");
+                updated.Margin = new Thickness(0, 12, 0, 0); content.Children.Add(updated);
             }
-            if (errors.TryGetValue(profile.Id, out var error)) { var info = Text(error, 10, "#A67722"); info.Margin = new Thickness(0, 8, 0, 0); content.Children.Add(info); }
+            if (errors.TryGetValue(profile.Id, out var error)) { var info = Text(error, 10, "#C9AD73"); info.Margin = new Thickness(0, 8, 0, 0); content.Children.Add(info); }
             Cards.Children.Add(border);
         }
-        Footer.Text = demo ? "데모 화면 · 표시된 수치는 예시입니다." : receiverAvailable ? "계정별 관측값 · Codex 60초 조회 · 닫으면 트레이에 보관" : "웹 연결 포트 사용 중 · 다른 프로그램을 확인해주세요.";
+        Footer.Text = demo ? "데모 화면 · 표시된 수치는 예시입니다." : receiverAvailable ? "잔여 한도 기준 · 상단을 드래그해 이동 · 종료는 트레이 메뉴" : "웹 연결 포트 사용 중 · 다른 프로그램을 확인해주세요.";
     }
     private static string Duration(TimeSpan duration)
     {
@@ -222,17 +274,17 @@ public partial class MainWindow : Window
     private void ConnectionsClick(object sender, RoutedEventArgs e)
     {
         var dialog = Dialog("계정 연결", 460, 540, out var panel);
-        panel.Children.Add(Text("Claude CLI", 16, "#273830"));
+        panel.Children.Add(Text("Claude CLI", 16, "#D8D8D1"));
         panel.Children.Add(Text("기존 로그인을 유지하고 상태줄에 사용량 수집기를 연결합니다.\n설정 파일을 백업하며, 기존 상태줄도 이어서 실행합니다.", 12));
         foreach (var profile in settings.Profiles.Where(p => p.Kind == "claude"))
         {
             var button = new Button { Content = profile.Label + " 연결", Margin = new Thickness(0, 12, 0, 0) };
             button.Click += (_, _) => ConnectClaude(profile); panel.Children.Add(button);
         }
-        var heading = Text("Claude 웹 · 데스크톱 계정", 16, "#273830"); heading.Margin = new Thickness(0, 25, 0, 8); panel.Children.Add(heading);
+        var heading = Text("Claude 웹 · 데스크톱 계정", 16, "#D8D8D1"); heading.Margin = new Thickness(0, 25, 0, 8); panel.Children.Add(heading);
         panel.Children.Add(Text("같은 계정으로 로그인한 Chrome/Edge에 동봉된 확장 프로그램을 연결합니다. 쿠키·인증 토큰은 읽지 않습니다.\n확장 설치 후 아래 연결 키와 프로필 ID를 입력하세요.", 12));
         var browserProfiles = string.Join("\n", settings.Profiles.Where(p => p.Kind == "browser").Select(p => p.Label + " → " + p.Id));
-        var ids = Text(browserProfiles, 11, "#356E55"); ids.Margin = new Thickness(0, 12, 0, 8); panel.Children.Add(ids);
+        var ids = Text(browserProfiles, 11, "#8FADEB"); ids.Margin = new Thickness(0, 12, 0, 8); panel.Children.Add(ids);
         var key = new TextBox { Text = settings.BrowserPairingKey, IsReadOnly = true, FontSize = 11, Padding = new Thickness(8), TextWrapping = TextWrapping.Wrap }; panel.Children.Add(key);
         var copy = new Button { Content = "연결 키 복사", Margin = new Thickness(0, 8, 0, 0) }; copy.Click += (_, _) => { Clipboard.SetText(settings.BrowserPairingKey); copy.Content = "복사됨"; }; panel.Children.Add(copy);
         var folder = new Button { Content = "확장 프로그램 폴더 열기", Margin = new Thickness(0, 8, 0, 0) }; folder.Click += (_, _) => Open(Path.Combine(AppContext.BaseDirectory, "browser-extension")); panel.Children.Add(folder);
@@ -253,9 +305,9 @@ public partial class MainWindow : Window
     private void AddProfileClick(object sender, RoutedEventArgs e)
     {
         var dialog = Dialog("계정 추가", 410, 360, out var panel);
-        panel.Children.Add(Text("계정 이름", 12, "#33443C"));
+        panel.Children.Add(Text("계정 이름", 12, "#D8D8D1"));
         var name = new TextBox { Text = "Claude 추가 Pro", Padding = new Thickness(8), Margin = new Thickness(0, 6, 0, 15) }; panel.Children.Add(name);
-        panel.Children.Add(Text("연결 방식", 12, "#33443C"));
+        panel.Children.Add(Text("연결 방식", 12, "#D8D8D1"));
         var kind = new ComboBox { Margin = new Thickness(0, 6, 0, 15), SelectedIndex = 0, ItemsSource = new[] { "웹 · 데스크톱 계정", "별도 Claude CLI 설정 폴더" } }; panel.Children.Add(kind);
         panel.Children.Add(Text("CLI는 해당 계정으로 이미 로그인한 설정 폴더를 선택합니다. 웹은 추가 후 연결 설정에서 프로필 ID를 확인하세요.", 11));
         var save = new Button { Content = "계정 추가", Margin = new Thickness(0, 18, 0, 0) };
@@ -279,7 +331,7 @@ public partial class MainWindow : Window
     private Window Dialog(string title, double width, double height, out StackPanel panel)
     {
         panel = new StackPanel { Margin = new Thickness(24) };
-        return new Window { Title = title, Width = width, Height = height, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Background, FontFamily = FontFamily, Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, ResizeMode = ResizeMode.CanResize };
+        return new Window { Title = title, Width = width, Height = height, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Background, Foreground = Foreground, FontFamily = FontFamily, Resources = Resources, Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, ResizeMode = ResizeMode.CanResize };
     }
     private static void Open(string target)
     {

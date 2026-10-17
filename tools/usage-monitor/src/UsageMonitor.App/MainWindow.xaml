@@ -1,36 +1,62 @@
 <Window x:Class="UsageMonitor.App.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Usage Monitor · 구독 사용량" Width="440" Height="800" MinWidth="400" MinHeight="520"
- Background="#F5F4F0" FontFamily="Malgun Gothic" Foreground="#242A2A"
- WindowStartupLocation="Manual">
+ xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+ Title="Usage Monitor · 구독 사용량" Width="480" Height="780" MinWidth="420" MinHeight="520"
+ Background="#141413" FontFamily="Malgun Gothic" Foreground="#D8D8D1"
+ WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="Manual">
+ <shell:WindowChrome.WindowChrome>
+  <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="5" CornerRadius="12" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+ </shell:WindowChrome.WindowChrome>
  <Window.Resources>
   <Style TargetType="Button">
-   <Setter Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="#33423E"/>
-   <Setter Property="Padding" Value="13,9"/><Setter Property="Margin" Value="0,0,7,0"/>
-   <Setter Property="Cursor" Value="Hand"/><Setter Property="BorderThickness" Value="1"/>
-   <Setter Property="BorderBrush" Value="#DEDFD7"/>
+   <Setter Property="Background" Value="#292928"/><Setter Property="Foreground" Value="#D8D8D1"/>
+   <Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="0,0,7,0"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="BorderBrush" Value="#3C3C38"/><Setter Property="FontSize" Value="12"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-    <Border x:Name="Outer" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outer" Property="Opacity" Value="0.75"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Outer" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers>
+    <Border x:Name="Outer" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outer" Property="Background" Value="#383836"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Outer" Property="BorderThickness" Value="1"/><Setter TargetName="Outer" Property="BorderBrush" Value="#7895DC"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Outer" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style TargetType="CheckBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,15,0"/><Setter Property="FontSize" Value="12"/></Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Foreground" Value="#A8A8A0"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="Margin" Value="0,0,16,0"/><Setter Property="FontSize" Value="11"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <StackPanel Orientation="Horizontal" Background="Transparent">
+     <Border x:Name="Box" Width="13" Height="13" Margin="0,0,6,0" CornerRadius="3" BorderThickness="1" BorderBrush="#666660" Background="#20201F">
+      <Path x:Name="Tick" Data="M 2,6 L 5,9 L 10,3" Stroke="#E8EDFF" StrokeThickness="1.5" Visibility="Collapsed"/>
+     </Border><ContentPresenter VerticalAlignment="Center"/>
+    </StackPanel>
+    <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="#547DD1"/><Setter TargetName="Box" Property="BorderBrush" Value="#547DD1"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#C1D2FF"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="TextBox"><Setter Property="Background" Value="#232322"/><Setter Property="Foreground" Value="#D8D8D1"/><Setter Property="BorderBrush" Value="#454541"/><Setter Property="CaretBrush" Value="#D8D8D1"/><Setter Property="SelectionBrush" Value="#385AA1"/></Style>
+  <Style TargetType="ComboBox"><Setter Property="Foreground" Value="#242424"/><Setter Property="Padding" Value="8"/></Style>
+  <Style x:Key="ScrollThumb" TargetType="Thumb"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="#464641" CornerRadius="2" Margin="1,2"/></ControlTemplate></Setter.Value></Setter></Style>
+  <Style TargetType="ScrollBar">
+   <Setter Property="Width" Value="6"/><Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Grid Background="Transparent"><Track x:Name="PART_Track" IsDirectionReversed="True"><Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton><Track.Thumb><Thumb Style="{StaticResource ScrollThumb}"/></Track.Thumb><Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton></Track></Grid></ControlTemplate></Setter.Value></Setter>
+  </Style>
  </Window.Resources>
- <Grid>
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <StackPanel Margin="24,18,24,10">
-   <TextBlock Text="USAGE MONITOR" FontSize="11" FontWeight="Bold" Foreground="#568271"/>
-   <DockPanel Margin="0,5,0,0"><TextBlock Text="구독 사용량" FontSize="25" FontWeight="Bold"/><Border DockPanel.Dock="Right" Background="#E3EAE2" CornerRadius="5" Padding="7,4" HorizontalAlignment="Right" VerticalAlignment="Center"><TextBlock Text="LOCAL" FontSize="10" FontWeight="Bold" Foreground="#47725F"/></Border></DockPanel>
-   <TextBlock Text="계정마다 남은 한도를 한눈에." Margin="0,4,0,12" Foreground="#758078" FontSize="11"/>
-   <StackPanel Orientation="Horizontal"><Button x:Name="RefreshButton" Content="새로고침" Click="RefreshClick"/><Button Content="계정 추가" Click="AddProfileClick"/><Button Content="연결 설정" Click="ConnectionsClick"/></StackPanel>
-  </StackPanel>
-  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,0,24,0"><StackPanel x:Name="Cards"/></ScrollViewer>
-  <Border Grid.Row="2" Background="#EEEFE8" Padding="24,13,20,15">
-   <StackPanel>
-    <StackPanel Orientation="Horizontal"><CheckBox x:Name="PinCheck" Content="항상 위에" Click="PinClick"/><CheckBox x:Name="NotifyCheck" Content="잔여량 알림" Click="NotifyClick"/><Button Content="트레이로" Click="HideClick" Padding="8,4" Margin="0" FontSize="11"/></StackPanel>
-    <TextBlock x:Name="Footer" Text="사용량 확인 중…" Foreground="#758078" FontSize="10" Margin="0,9,0,0" TextWrapping="Wrap"/>
-   </StackPanel>
-  </Border>
- </Grid>
+ <Border Background="#141413" BorderBrush="#2B2B28" BorderThickness="1" CornerRadius="12">
+  <Grid>
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <Grid Margin="24,20,24,20" Background="Transparent" MouseLeftButtonDown="DragHeader">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel><TextBlock Text="사용량" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="계정별 구독 한도" FontSize="11" Foreground="#85857F" Margin="0,6,0,0"/></StackPanel>
+    <Button Grid.Column="1" Click="CopyUsageClick" ToolTip="현재 사용량 복사" AutomationProperties.Name="현재 사용량 복사" Background="Transparent" Padding="7" Margin="0" VerticalAlignment="Top">
+     <Canvas Width="20" Height="20"><Rectangle Canvas.Left="6" Canvas.Top="6" Width="12" Height="12" Stroke="#BDBDB6" StrokeThickness="1.5" RadiusX="1.5" RadiusY="1.5"/><Rectangle Canvas.Left="1" Canvas.Top="1" Width="12" Height="12" Fill="#141413" Stroke="#BDBDB6" StrokeThickness="1.5" RadiusX="1.5" RadiusY="1.5"/></Canvas>
+    </Button>
+   </Grid>
+   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,0,18,0" PanningMode="VerticalOnly"><StackPanel x:Name="Cards"/></ScrollViewer>
+   <Border Grid.Row="2" BorderBrush="#333330" BorderThickness="0,1,0,0" Padding="24,14,24,17">
+    <StackPanel>
+     <StackPanel Orientation="Horizontal" Margin="0,0,12,12"><CheckBox x:Name="PinCheck" Content="항상 위에" Click="PinClick"/><CheckBox x:Name="NotifyCheck" Content="잔여량 알림" Click="NotifyClick"/></StackPanel>
+     <StackPanel Orientation="Horizontal"><Button x:Name="RefreshButton" Content="새로고침" Click="RefreshClick"/><Button Content="계정 추가" Click="AddProfileClick"/><Button Content="연결 설정" Click="ConnectionsClick"/><Button Content="숨기기" Click="HideClick" Background="Transparent" Foreground="#96968E" Margin="0" Padding="10,7"/></StackPanel>
+     <TextBlock x:Name="Footer" Text="사용량 확인 중…" Foreground="#777770" FontSize="10" Margin="0,12,0,0" TextWrapping="Wrap"/>
+    </StackPanel>
+   </Border>
+  </Grid>
+ </Border>
 </Window>
