@@ -37,6 +37,7 @@ npm으로 설치한 Windows x64 CLI 및 PATH의 `codex.exe`를 탐색합니다. 
 앱과 CLI가 다른 계정일 때 웹 쪽은 동봉한 **Chrome/Edge 확장**으로 연결합니다. 데스크톱 앱의 인증 저장소는 읽지 않습니다. 브라우저에서 데스크톱 앱과 **동일한 계정**으로 로그인했는지 직접 확인하세요.
 
 1. Chrome의 `chrome://extensions` 또는 Edge의 `edge://extensions`를 엽니다.
+   `popup.html` 파일을 더블클릭해서 실행하는 방식이 아닙니다. 파일로 직접 열면 설치 안내가 표시됩니다.
 2. 개발자 모드를 켜고 **압축해제된 확장 프로그램을 로드**에서 배포 폴더의 `browser-extension`을 선택합니다. 이 설치 단계는 사용자가 직접 수행합니다.
 3. 모니터의 **연결 설정**에서 **연결 키 복사**를 누릅니다.
 4. 설치한 확장의 팝업을 열어 키를 붙여넣고 프로필 ID `claude-web`를 입력합니다. 계정 표시 이름은 알아보기 쉬운 이름으로 입력합니다. 이 이름은 사용자가 지정한 별칭이며 자동 검증된 이메일이 아닙니다.
@@ -73,7 +74,7 @@ GitHub의 브랜치는 저장소 공개 범위를 따릅니다. 공개 저장소
 ```powershell
 dotnet build UsageMonitor.slnx -c Release
 dotnet run --project tests/UsageMonitor.Checks -c Release
-node --test tests/browser-parser.test.cjs
+node --test tests/browser-parser.test.cjs tests/browser-popup.test.cjs
 ./build.ps1
 ```
 
