@@ -1,6 +1,5 @@
 <Solution>
  <Project Path="src/UsageMonitor.Core/UsageMonitor.Core.csproj" />
- <Project Path="src/UsageMonitor.Bridge/UsageMonitor.Bridge.csproj" />
  <Project Path="src/UsageMonitor.App/UsageMonitor.App.csproj" />
  <Project Path="tests/UsageMonitor.Checks/UsageMonitor.Checks.csproj" />
 </Solution>

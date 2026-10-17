@@ -13,10 +13,14 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        int performance = Array.IndexOf(args, "--measure-performance");
-        if (performance >= 0 && performance + 1 < args.Length)
+        if (Array.IndexOf(args, "--cleanup-legacy") >= 0) { LegacyCleanup.Run(new Storage()); return; }
+        if (Array.IndexOf(args, "--verify-close") >= 0)
         {
-            PerformanceProbe.Run(args[performance + 1]);
+            var testApp = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var testStorage = new Storage(Path.Combine(Path.GetTempPath(), "UsageMonitor-close-" + Guid.NewGuid().ToString("N")));
+            var testWindow = new MainWindow(testStorage, true) { ShowInTaskbar = false, Left = -10000, Top = -10000 };
+            testApp.Dispatcher.BeginInvoke(new Action(testWindow.Close));
+            testApp.Run(testWindow);
             return;
         }
         int preview = Array.IndexOf(args, "--render-preview");
@@ -38,23 +42,24 @@ public static class Program
             previewApp.Shutdown();
             return;
         }
-        using var mutex = new Mutex(true, @"Local\UsageMonitor.Desktop.1", out bool first);
+        using var mutex = new Mutex(true, @"Local\UsageMonitor.Manual.1", out bool first);
         if (!first)
         {
-            MessageBox.Show("Usage Monitor가 실행 중입니다. 작업 표시줄의 트레이 아이콘을 눌러주세요.", "Usage Monitor");
+            MessageBox.Show("사용량 창이 이미 열려 있습니다. 작업 표시줄에서 확인해주세요.", "모아 사용량");
             return;
         }
         try
         {
-            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             app.DispatcherUnhandledException += (_, e) =>
             {
                 MessageBox.Show("작업을 완료하지 못했습니다. 연결 설정과 네트워크를 확인해주세요.", "Usage Monitor");
                 e.Handled = true;
             };
-            var window = new MainWindow(new Storage(), Array.IndexOf(args, "--demo") >= 0);
-            if (Array.IndexOf(args, "--tray") < 0) window.Show();
-            app.Run();
+            var storage = new Storage();
+            LegacyCleanup.Run(storage);
+            var window = new MainWindow(storage, Array.IndexOf(args, "--demo") >= 0);
+            app.Run(window);
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {

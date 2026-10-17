@@ -2,7 +2,7 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
- Title="Usage Monitor · CLI 구독 사용량" Width="480" Height="590" MinWidth="420" MinHeight="480"
+ Title="모아 사용량 · Claude CLI · Codex" Icon="Assets/moa.png" Width="480" Height="590" MinWidth="420" MinHeight="480"
  Background="#141413" FontFamily="Malgun Gothic" Foreground="#D8D8D1"
  WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="Manual">
  <shell:WindowChrome.WindowChrome>
@@ -44,7 +44,7 @@
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <Grid Margin="24,20,24,20" Background="Transparent" MouseLeftButtonDown="DragHeader">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <StackPanel><TextBlock Text="사용량" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="Claude CLI · Codex" FontSize="11" Foreground="#85857F" Margin="0,6,0,0"/></StackPanel>
+    <StackPanel Orientation="Horizontal"><Image Source="Assets/moa.png" Width="42" Height="45" Margin="0,0,11,0"/><StackPanel><TextBlock Text="사용량" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="Claude CLI · Codex" FontSize="11" Foreground="#85857F" Margin="0,6,0,0"/></StackPanel></StackPanel>
     <Button Grid.Column="1" Click="CopyUsageClick" ToolTip="현재 사용량 복사" AutomationProperties.Name="현재 사용량 복사" Background="Transparent" Padding="7" Margin="0" VerticalAlignment="Top">
      <Canvas Width="20" Height="20"><Rectangle Canvas.Left="6" Canvas.Top="6" Width="12" Height="12" Stroke="#BDBDB6" StrokeThickness="1.5" RadiusX="1.5" RadiusY="1.5"/><Rectangle Canvas.Left="1" Canvas.Top="1" Width="12" Height="12" Fill="#141413" Stroke="#BDBDB6" StrokeThickness="1.5" RadiusX="1.5" RadiusY="1.5"/></Canvas>
     </Button>
@@ -52,8 +52,8 @@
    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,0,18,0" PanningMode="VerticalOnly"><StackPanel x:Name="Cards"/></ScrollViewer>
    <Border Grid.Row="2" BorderBrush="#333330" BorderThickness="0,1,0,0" Padding="24,14,24,17">
     <StackPanel>
-     <StackPanel Orientation="Horizontal" Margin="0,0,12,12"><CheckBox x:Name="PinCheck" Content="항상 위에" Click="PinClick"/><CheckBox x:Name="NotifyCheck" Content="잔여량 알림" Click="NotifyClick"/></StackPanel>
-     <StackPanel Orientation="Horizontal"><Button x:Name="RefreshButton" Content="새로고침" Click="RefreshClick"/><Button Content="계정 추가" Click="AddProfileClick"/><Button Content="연결 설정" Click="ConnectionsClick"/><Button Content="숨기기" Click="HideClick" Background="Transparent" Foreground="#96968E" Margin="0" Padding="10,7"/></StackPanel>
+     <StackPanel Orientation="Horizontal" Margin="0,0,12,12"><CheckBox x:Name="PinCheck" Content="항상 위에" Click="PinClick"/></StackPanel>
+     <StackPanel Orientation="Horizontal"><Button x:Name="RefreshButton" Content="새로고침" Click="RefreshClick"/><Button Content="계정 추가" Click="AddProfileClick"/><Button Content="CLI 설정" Click="ConnectionsClick"/><Button Content="닫기" Click="CloseClick" Background="Transparent" Foreground="#96968E" Margin="0" Padding="10,7"/></StackPanel>
      <TextBlock x:Name="Footer" Text="사용량 확인 중…" Foreground="#777770" FontSize="10" Margin="0,12,0,0" TextWrapping="Wrap"/>
     </StackPanel>
    </Border>

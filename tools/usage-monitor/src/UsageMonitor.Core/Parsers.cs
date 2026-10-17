@@ -4,17 +4,19 @@ namespace UsageMonitor.Core;
 
 public static class Parsers
 {
-    public static UsageSnapshot Claude(string json, string profileId, string? account, DateTimeOffset? now = null)
+    public static UsageSnapshot ClaudeUsage(JsonElement root, string profileId, string? account, DateTimeOffset? now = null)
     {
-        using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
         var windows = new List<UsageWindow>();
-        if (root.Get("rate_limits") is { ValueKind: JsonValueKind.Object } limits)
-            foreach (var prop in limits.EnumerateObject())
-                if (prop.Value.Number("used_percentage") is { } used)
-                    windows.Add(new UsageWindow(prop.Name, prop.Name switch { "five_hour" => "5시간", "seven_day" => "주간", "spend_limit" => "지출 한도", _ => prop.Name }, used, prop.Value.Epoch("resets_at")));
-        return new(profileId, "claude-statusline", account, now ?? DateTimeOffset.UtcNow, windows,
-            root.Get("context_window")?.Number("remaining_percentage"), root.Text("session_id"));
+        if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Claude 사용량 응답을 읽을 수 없습니다.");
+        foreach (var property in root.EnumerateObject())
+        {
+            if (property.Name != "five_hour" && !property.Name.StartsWith("seven_day", StringComparison.Ordinal)) continue;
+            if (property.Value.ValueKind != JsonValueKind.Object || property.Value.Number("utilization") is not { } used) continue;
+            string label = property.Name switch { "five_hour" => "5시간", "seven_day" => "주간", _ => "주간 · " + System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(property.Name[10..].Replace('_', ' ')) };
+            DateTimeOffset? reset = DateTimeOffset.TryParse(property.Value.Text("resets_at"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var timestamp) ? timestamp : null;
+            windows.Add(new(property.Name, label, used, reset));
+        }
+        return new(profileId, "claude-usage", account, now ?? DateTimeOffset.UtcNow, windows);
     }
     public static UsageSnapshot Codex(JsonElement root, string profileId, string? account, DateTimeOffset? now = null)
     {
@@ -36,24 +38,5 @@ public static class Parsers
             if (id != "codex") label = (limits.Text("limitName") ?? id) + " · " + label;
             windows.Add(new(id + ":" + key, label, used, window.Epoch("resetsAt")));
         }
-    }
-}
-
-public sealed class ThresholdTracker
-{
-    private readonly Dictionary<string, (DateTimeOffset? Reset, int Level)> levels = [];
-    public List<string> Observe(UsageSnapshot snapshot, DateTimeOffset now)
-    {
-        var alerts = new List<string>();
-        if (now - snapshot.ObservedAt > TimeSpan.FromMinutes(5)) return alerts;
-        foreach (var window in snapshot.Windows.Where(w => !w.Expired(now)))
-        {
-            var key = snapshot.ProfileId + "/" + snapshot.Account + "/" + window.Key;
-            int level = window.RemainingPercent <= 10 ? 2 : window.RemainingPercent <= 20 ? 1 : 0;
-            if (levels.TryGetValue(key, out var previous) && previous.Reset == window.ResetsAt && level > previous.Level)
-                alerts.Add($"{window.Label} 잔여 {window.RemainingPercent:0}%");
-            levels[key] = (window.ResetsAt, level);
-        }
-        return alerts;
     }
 }

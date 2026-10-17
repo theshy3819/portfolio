@@ -3,10 +3,14 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>UsageMonitor</AssemblyName>
+    <ApplicationIcon>Assets/moa.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../UsageMonitor.Core/UsageMonitor.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets/moa.png" />
+    <Content Include="Assets/moa.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

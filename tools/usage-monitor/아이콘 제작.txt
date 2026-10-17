@@ -1,0 +1,8 @@
+도구: 내장 ImageGen 편집, 투명 배경 출력
+원본: 사용자가 첨부한 moa-2.png
+용도: 모아 사용량 Windows 앱 아이콘 및 바탕화면 바로가기
+
+최종 프롬프트:
+Use case: background-extraction. Edit target: the attached blue-and-white cute 3D mascot image. Create a clean transparent-background cutout for a Windows application icon. Preserve the original character identity, white rounded body, raised arms, little feet, smiling closed eyes, dark blue mouth, blush, and the blue floating rounded-square ornament above its head exactly as in the source. Remove the entire pale blue background, the ground shadow, surrounding sparkle stars, and motion lines. Keep the whole character and blue ornament uncut, centered, with a modest transparent margin. Preserve the original soft 3D material and colors. No added elements, no text, no colored backplate, no checkerboard baked into the image. Output real alpha transparency.
+
+후처리: 생성된 알파 채널을 유지한 PNG를 Windows ICO의 16/24/32/48/64/128/256 프레임으로 형식 변환했습니다.

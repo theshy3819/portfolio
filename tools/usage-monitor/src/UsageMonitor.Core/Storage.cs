@@ -26,11 +26,11 @@ public sealed class Storage
         string json = File.ReadAllText(SettingsPath);
         var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonData.Options) ?? throw new InvalidDataException("설정 파일을 읽을 수 없습니다.");
         using var document = JsonDocument.Parse(json);
-        bool migrate = loaded.Version < 2 || document.RootElement.Get("browserPairingKey") is not null;
+        bool migrate = loaded.Version < 3 || document.RootElement.Get("browserPairingKey") is not null || document.RootElement.Get("notifications") is not null;
         migrate |= loaded.Profiles.RemoveAll(profile => profile.Kind is not ("claude" or "codex")) > 0;
         if (migrate)
         {
-            loaded.Version = 2;
+            loaded.Version = 3;
             SaveSettings(loaded);
         }
         return loaded;
@@ -60,7 +60,7 @@ public sealed class Storage
     }
     public static void Validate(UsageSnapshot s)
     {
-        if (!ValidId(s.ProfileId) || s.Source is not ("claude-statusline" or "codex-app-server")) throw new InvalidDataException("Unknown source");
+        if (!ValidId(s.ProfileId) || s.Source is not ("claude-statusline" or "claude-usage" or "codex-app-server")) throw new InvalidDataException("Unknown source");
         if (s.Windows is null || s.Windows.Count > 20 || s.Account?.Length > 200 || s.SessionId?.Length > 128) throw new InvalidDataException("Invalid snapshot");
         if (s.ObservedAt > DateTimeOffset.UtcNow.AddMinutes(2) || s.ObservedAt < DateTimeOffset.UnixEpoch) throw new InvalidDataException("Invalid observation time");
         if (s.ContextRemainingPercent is { } context && (!double.IsFinite(context) || context < 0 || context > 100)) throw new InvalidDataException("Invalid context percentage");
