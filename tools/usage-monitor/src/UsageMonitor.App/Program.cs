@@ -13,6 +13,12 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        int performance = Array.IndexOf(args, "--measure-performance");
+        if (performance >= 0 && performance + 1 < args.Length)
+        {
+            PerformanceProbe.Run(args[performance + 1]);
+            return;
+        }
         int preview = Array.IndexOf(args, "--render-preview");
         if (preview >= 0 && preview + 1 < args.Length)
         {

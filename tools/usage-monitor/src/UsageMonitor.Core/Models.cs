@@ -18,12 +18,10 @@ public sealed record Profile(string Id, string Label, string Kind, string? Confi
 
 public sealed class AppSettings
 {
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = 2;
     public bool AlwaysOnTop { get; set; }
     public bool Notifications { get; set; } = true;
-    public string BrowserPairingKey { get; set; } = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     public List<Profile> Profiles { get; set; } = [
-        new("claude-web", "Claude 웹 · 앱", "browser"),
         new("claude-cli", "Claude CLI", "claude", Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude")),
         new("codex", "Codex CLI", "codex")
     ];

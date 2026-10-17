@@ -4,7 +4,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -30,15 +29,13 @@ public partial class MainWindow : Window
     private readonly ThresholdTracker thresholds = new();
     private readonly Dictionary<string, string> errors = new();
     private readonly SemaphoreSlim refreshGate = new(1);
-    private readonly BrowserReceiver receiver;
-    private CodexClient? codex;
-    private string? codexAccount;
+    private readonly FileSystemWatcher? stateWatcher;
+    private int stateUpdateQueued;
     private bool quitting;
-    private bool receiverAvailable = true;
     private DateTimeOffset lastQuery = DateTimeOffset.MinValue;
     private readonly DateTimeOffset demoTime = DateTimeOffset.UtcNow;
 
-    public MainWindow(Storage storage, bool demo, bool renderOnly = false)
+    public MainWindow(Storage storage, bool demo, bool renderOnly = false, bool diagnostic = false)
     {
         this.storage = storage;
         this.demo = demo;
@@ -50,7 +47,7 @@ public partial class MainWindow : Window
         NotifyCheck.IsChecked = settings.Notifications;
         Left = Math.Max(0, SystemParameters.WorkArea.Right - Width - 24);
         Top = Math.Max(0, SystemParameters.WorkArea.Bottom - Height - 24);
-        tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Information, Visible = !renderOnly, Text = "Usage Monitor · 구독 사용량" };
+        tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Information, Visible = !renderOnly && !diagnostic, Text = "Usage Monitor · CLI 구독 사용량" };
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("사용량 보기", null, (_, _) => Dispatcher.BeginInvoke(ShowWindow));
         menu.Items.Add("새로고침", null, (_, _) => Dispatcher.BeginInvoke(async () => await RefreshAsync()));
@@ -60,37 +57,63 @@ public partial class MainWindow : Window
         tray.ContextMenuStrip = menu;
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Dispatcher.BeginInvoke(ShowWindow); };
         Closing += OnClosing;
-        receiver = new BrowserReceiver(storage, () => settings);
-        receiver.Updated += () => Dispatcher.BeginInvoke(Render);
-        if (!demo) _ = StartReceiverAsync();
-        ticker = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        if (!demo)
+        {
+            stateWatcher = new FileSystemWatcher(Path.Combine(storage.Root, "state"), "*.json")
+            { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite };
+            stateWatcher.Changed += SnapshotChanged;
+            stateWatcher.Created += SnapshotChanged;
+            stateWatcher.Renamed += SnapshotChanged;
+            stateWatcher.EnableRaisingEvents = true;
+            ObserveAlerts();
+        }
+        ticker = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         ticker.Tick += async (_, _) =>
         {
-            Render();
-            if (!demo && DateTimeOffset.UtcNow - lastQuery > TimeSpan.FromSeconds(60)) await RefreshAsync();
+            if (IsVisible) Render();
+            if (!demo)
+            {
+                ObserveAlerts();
+                if (DateTimeOffset.UtcNow - lastQuery >= TimeSpan.FromSeconds(120)) await RefreshAsync();
+            }
         };
         if (!renderOnly) ticker.Start();
         Render();
         if (!demo) _ = RefreshAsync();
     }
 
-    private async Task StartReceiverAsync()
+    private void SnapshotChanged(object sender, FileSystemEventArgs e)
     {
-        try { await receiver.RunAsync(stop.Token); }
-        catch (SocketException) { receiverAvailable = false; Dispatcher.Invoke(Render); }
+        if (quitting || Interlocked.Exchange(ref stateUpdateQueued, 1) != 0) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            Interlocked.Exchange(ref stateUpdateQueued, 0);
+            if (quitting) return;
+            ObserveAlerts();
+            if (IsVisible) Render();
+        });
     }
-    private void ShowWindow() { Show(); WindowState = WindowState.Normal; Activate(); }
+    private void ObserveAlerts()
+    {
+        if (demo || quitting) return;
+        foreach (var profile in settings.Profiles)
+            if (storage.Read(profile.Id) is { } snapshot)
+                foreach (var alert in thresholds.Observe(snapshot, DateTimeOffset.UtcNow))
+                    if (settings.Notifications) tray.ShowBalloonTip(5000, profile.Label, alert, Forms.ToolTipIcon.Warning);
+    }
+    private void ShowWindow() { Render(); Show(); WindowState = WindowState.Normal; Activate(); }
     private void OnClosing(object? sender, CancelEventArgs e) { if (!quitting) { e.Cancel = true; Hide(); } }
-    private async void Quit()
+    internal async void Quit()
     {
         if (quitting) return;
         quitting = true;
         ticker.Stop();
         stop.Cancel();
-        receiver.Dispose();
+        stateWatcher?.Dispose();
         tray.Visible = false;
         tray.Dispose();
-        if (codex is not null) await codex.DisposeAsync();
+        await refreshGate.WaitAsync();
+        refreshGate.Release();
         Close();
         Application.Current.Shutdown();
     }
@@ -128,7 +151,6 @@ public partial class MainWindow : Window
         if (!demo) return storage.Read(p.Id);
         return p.Kind switch
         {
-            "browser" => new(p.Id, "claude-browser", "web@example.com · 데모", demoTime, [new("five_hour", "5시간", 28, demoTime.AddHours(2.2)), new("seven_day", "주간", 59, demoTime.AddDays(3.1))]),
             "claude" => new(p.Id, "claude-statusline", "cli@example.com · 데모", demoTime, [new("five_hour", "5시간", 82, demoTime.AddMinutes(54)), new("seven_day", "주간", 35, demoTime.AddDays(5))], 76),
             _ => new(p.Id, "codex-app-server", "codex@example.com · 데모", demoTime, [new("codex:primary", "5시간", 15, demoTime.AddHours(3.3)), new("codex:secondary", "주간", 37, demoTime.AddDays(4))])
         };
@@ -147,7 +169,7 @@ public partial class MainWindow : Window
             var title = Text(profile.Label, 15, "#DDDDD6"); title.FontWeight = FontWeights.SemiBold;
             content.Children.Add(title);
             var account = snapshot?.Account ?? (profile.Kind == "claude" ? ClaudeSetup.ReadAccount(profile.ConfigDirectory!) : null);
-            var accountLabel = Text(account ?? (profile.Kind == "browser" ? "브라우저 계정 연결 대기" : "계정 확인 중"), 10);
+            var accountLabel = Text(account ?? "계정 확인 중", 10);
             accountLabel.Margin = new Thickness(0, 4, 0, 0); content.Children.Add(accountLabel);
             bool stale = snapshot is not null && now - snapshot.ObservedAt > TimeSpan.FromMinutes(5);
             if (snapshot is not null && snapshot.Windows.Count > 0)
@@ -189,12 +211,10 @@ public partial class MainWindow : Window
                     track.SizeChanged += (_, _) => bar.Width = expired ? 0 : track.ActualWidth * window.RemainingPercent / 100;
                     track.Children.Add(bar); content.Children.Add(track);
                 }
-                if (settings.Notifications && !demo)
-                    foreach (var alert in thresholds.Observe(snapshot, now)) tray.ShowBalloonTip(5000, profile.Label, alert, Forms.ToolTipIcon.Warning);
             }
             else
             {
-                string hint = profile.Kind switch { "browser" => "연결 설정에서 웹 계정을 연결해주세요.\n사용량 화면에서 읽은 값이 여기에 표시됩니다.", "claude" => "CLI 연결 후 Claude에서 첫 응답을 받으면\n사용량이 자동으로 표시됩니다.", _ => "Codex 구독 한도를 확인하고 있습니다." };
+                string hint = profile.Kind == "claude" ? "CLI 연결 후 Claude에서 첫 응답을 받으면\n사용량이 자동으로 표시됩니다." : "Codex 구독 한도를 확인하고 있습니다.";
                 if (snapshot is not null) hint = "이 응답에 구독 한도 정보가 없습니다.\n계정의 구독과 로그인 방식을 확인해주세요.";
                 var help = Text(hint, 11); help.Margin = new Thickness(0, 15, 0, 2); content.Children.Add(help);
             }
@@ -214,7 +234,7 @@ public partial class MainWindow : Window
             if (errors.TryGetValue(profile.Id, out var error)) { var info = Text(error, 10, "#C9AD73"); info.Margin = new Thickness(0, 8, 0, 0); content.Children.Add(info); }
             Cards.Children.Add(border);
         }
-        Footer.Text = demo ? "데모 화면 · 표시된 수치는 예시입니다." : receiverAvailable ? "잔여 한도 기준 · 상단을 드래그해 이동 · 종료는 트레이 메뉴" : "웹 연결 포트 사용 중 · 다른 프로그램을 확인해주세요.";
+        Footer.Text = demo ? "데모 화면 · 표시된 수치는 예시입니다." : "Codex 2분마다 확인 · 상단을 드래그해 이동 · 종료는 트레이 메뉴";
     }
     private static string Duration(TimeSpan duration)
     {
@@ -231,29 +251,20 @@ public partial class MainWindow : Window
         RefreshButton.IsEnabled = false;
         try
         {
-            if (codex is null)
-            {
-                codex = new CodexClient();
-                codex.RateLimitsUpdated += data =>
-                {
-                    try { storage.Save(Parsers.Codex(data, "codex", codexAccount)); Dispatcher.BeginInvoke(Render); }
-                    catch (Exception ex) when (ex is IOException or InvalidDataException) { }
-                };
-                await codex.StartAsync(stop.Token);
-            }
-            var account = await codex.RequestAsync("account/read", new { refreshToken = false }, stop.Token);
-            codexAccount = account.Get("account")?.Text("email");
-            var data = await codex.RequestAsync("account/rateLimits/read", null, stop.Token);
-            storage.Save(Parsers.Codex(data, "codex", codexAccount));
+            // The helper only lives during this read, rather than retaining a second Codex process all day.
+            await using var client = new CodexClient();
+            await client.StartAsync(stop.Token);
+            var account = await client.RequestAsync("account/read", new { refreshToken = false }, stop.Token);
+            var data = await client.RequestAsync("account/rateLimits/read", null, stop.Token);
+            storage.Save(Parsers.Codex(data, "codex", account.Get("account")?.Text("email")));
             errors.Remove("codex");
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException or System.ComponentModel.Win32Exception or InvalidDataException)
         {
-            errors["codex"] = ex is TimeoutException ? "조회 시간이 초과됐습니다. 60초 뒤 다시 시도합니다." : ex.Message;
-            if (codex is not null) { await codex.DisposeAsync(); codex = null; }
+            errors["codex"] = ex is TimeoutException ? "조회 시간이 초과됐습니다. 2분 뒤 다시 시도합니다." : ex.Message;
         }
-        finally { refreshGate.Release(); if (!quitting) { RefreshButton.IsEnabled = true; Render(); } }
+        finally { refreshGate.Release(); if (!quitting) { RefreshButton.IsEnabled = true; if (IsVisible) Render(); } }
     }
     private async void RefreshClick(object sender, RoutedEventArgs e) => await RefreshAsync();
     private void PinClick(object sender, RoutedEventArgs e) { settings.AlwaysOnTop = PinCheck.IsChecked == true; Topmost = settings.AlwaysOnTop; storage.SaveSettings(settings); }
@@ -273,7 +284,7 @@ public partial class MainWindow : Window
     }
     private void ConnectionsClick(object sender, RoutedEventArgs e)
     {
-        var dialog = Dialog("계정 연결", 460, 540, out var panel);
+        var dialog = Dialog("CLI 연결 설정", 460, 320, out var panel);
         panel.Children.Add(Text("Claude CLI", 16, "#D8D8D1"));
         panel.Children.Add(Text("기존 로그인을 유지하고 상태줄에 사용량 수집기를 연결합니다.\n설정 파일을 백업하며, 기존 상태줄도 이어서 실행합니다.", 12));
         foreach (var profile in settings.Profiles.Where(p => p.Kind == "claude"))
@@ -281,14 +292,8 @@ public partial class MainWindow : Window
             var button = new Button { Content = profile.Label + " 연결", Margin = new Thickness(0, 12, 0, 0) };
             button.Click += (_, _) => ConnectClaude(profile); panel.Children.Add(button);
         }
-        var heading = Text("Claude 웹 · 데스크톱 계정", 16, "#D8D8D1"); heading.Margin = new Thickness(0, 25, 0, 8); panel.Children.Add(heading);
-        panel.Children.Add(Text("같은 계정으로 로그인한 Chrome/Edge에 동봉된 확장 프로그램을 연결합니다. 쿠키·인증 토큰은 읽지 않습니다.\n확장 설치 후 아래 연결 키와 프로필 ID를 입력하세요.", 12));
-        var browserProfiles = string.Join("\n", settings.Profiles.Where(p => p.Kind == "browser").Select(p => p.Label + " → " + p.Id));
-        var ids = Text(browserProfiles, 11, "#8FADEB"); ids.Margin = new Thickness(0, 12, 0, 8); panel.Children.Add(ids);
-        var key = new TextBox { Text = settings.BrowserPairingKey, IsReadOnly = true, FontSize = 11, Padding = new Thickness(8), TextWrapping = TextWrapping.Wrap }; panel.Children.Add(key);
-        var copy = new Button { Content = "연결 키 복사", Margin = new Thickness(0, 8, 0, 0) }; copy.Click += (_, _) => { Clipboard.SetText(settings.BrowserPairingKey); copy.Content = "복사됨"; }; panel.Children.Add(copy);
-        var folder = new Button { Content = "확장 프로그램 폴더 열기", Margin = new Thickness(0, 8, 0, 0) }; folder.Click += (_, _) => Open(Path.Combine(AppContext.BaseDirectory, "browser-extension")); panel.Children.Add(folder);
-        var web = new Button { Content = "Claude 사용량 화면 열기", Margin = new Thickness(0, 8, 0, 0) }; web.Click += (_, _) => Open("https://claude.ai/settings/usage"); panel.Children.Add(web);
+        var heading = Text("Codex CLI", 16, "#D8D8D1"); heading.Margin = new Thickness(0, 24, 0, 8); panel.Children.Add(heading);
+        panel.Children.Add(Text("기존 Codex 로그인을 사용해 2분마다 확인합니다. 조회할 때만 보조 프로세스를 실행하고 바로 종료합니다.", 12));
         dialog.ShowDialog();
     }
     private void ConnectClaude(Profile profile)
@@ -304,26 +309,21 @@ public partial class MainWindow : Window
     }
     private void AddProfileClick(object sender, RoutedEventArgs e)
     {
-        var dialog = Dialog("계정 추가", 410, 360, out var panel);
+        var dialog = Dialog("Claude CLI 계정 추가", 410, 300, out var panel);
         panel.Children.Add(Text("계정 이름", 12, "#D8D8D1"));
         var name = new TextBox { Text = "Claude 추가 Pro", Padding = new Thickness(8), Margin = new Thickness(0, 6, 0, 15) }; panel.Children.Add(name);
-        panel.Children.Add(Text("연결 방식", 12, "#D8D8D1"));
-        var kind = new ComboBox { Margin = new Thickness(0, 6, 0, 15), SelectedIndex = 0, ItemsSource = new[] { "웹 · 데스크톱 계정", "별도 Claude CLI 설정 폴더" } }; panel.Children.Add(kind);
-        panel.Children.Add(Text("CLI는 해당 계정으로 이미 로그인한 설정 폴더를 선택합니다. 웹은 추가 후 연결 설정에서 프로필 ID를 확인하세요.", 11));
+        panel.Children.Add(Text("해당 계정으로 이미 로그인한 별도 Claude 설정 폴더를 선택합니다. 계정마다 CLAUDE_CONFIG_DIR을 분리해주세요.", 11));
         var save = new Button { Content = "계정 추가", Margin = new Thickness(0, 18, 0, 0) };
         save.Click += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(name.Text) || name.Text.Length > 40) return;
-            string? directory = null;
-            if (kind.SelectedIndex == 1)
-            {
+            string directory;
                 var picker = new Microsoft.Win32.OpenFolderDialog { Title = "Claude 계정 설정 폴더 선택" };
                 if (picker.ShowDialog(dialog) != true) return;
                 directory = picker.FolderName;
                 if (settings.Profiles.Any(p => p.ConfigDirectory is not null && string.Equals(Path.GetFullPath(p.ConfigDirectory).TrimEnd('\\'), Path.GetFullPath(directory).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
                 { MessageBox.Show(dialog, "이미 등록된 CLI 설정 폴더입니다."); return; }
-            }
-            settings.Profiles.Add(new("claude-" + Guid.NewGuid().ToString("N")[..8], name.Text.Trim(), kind.SelectedIndex == 1 ? "claude" : "browser", directory));
+            settings.Profiles.Add(new("claude-" + Guid.NewGuid().ToString("N")[..8], name.Text.Trim(), "claude", directory));
             storage.SaveSettings(settings); dialog.Close(); Render();
         };
         panel.Children.Add(save); dialog.ShowDialog();
@@ -332,10 +332,5 @@ public partial class MainWindow : Window
     {
         panel = new StackPanel { Margin = new Thickness(24) };
         return new Window { Title = title, Width = width, Height = height, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Background, Foreground = Foreground, FontFamily = FontFamily, Resources = Resources, Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, ResizeMode = ResizeMode.CanResize };
-    }
-    private static void Open(string target)
-    {
-        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch (Win32Exception) { MessageBox.Show("경로를 열 수 없습니다: " + target); }
     }
 }

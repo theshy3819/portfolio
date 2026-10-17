@@ -1,6 +1,3 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
 using UsageMonitor.Core;
 
@@ -22,13 +19,14 @@ UsageSnapshot At(double used, DateTimeOffset? reset = null) => new("a", "claude-
 Check(tracker.Observe(At(70), now).Count == 0 && tracker.Observe(At(81), now).Count == 1 && tracker.Observe(At(81), now).Count == 0, "20% crossing, no repeated alert");
 Check(tracker.Observe(At(91), now).Count == 1 && tracker.Observe(At(95), now).Count == 0, "10% crossing once");
 Check(tracker.Observe(At(95, now.AddHours(1)), now).Count == 0, "Reset changes clear alert baseline");
-Check(!Storage.ValidId("../secret") && !Storage.ValidId("a/b") && Storage.ValidId("claude-web-2"), "Reject path traversal profile IDs");
+Check(!Storage.ValidId("../secret") && !Storage.ValidId("a/b") && Storage.ValidId("claude-cli-2"), "Reject path traversal profile IDs");
 var temp = Path.Combine(Path.GetTempPath(), "usage-monitor-check-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temp);
 try
 {
     var storage = new Storage(temp);
     var settings = storage.LoadSettings();
+    Check(settings.Profiles.Count == 2 && settings.Profiles.All(p => p.Kind is "claude" or "codex"), "New installation has only CLI profiles");
     storage.Save(claude);
     Check(storage.Read("claude-cli")?.Account == "cli@example.com", "Atomic snapshot round trip");
     File.WriteAllText(storage.SnapshotPath("claude-cli"), "incomplete");
@@ -43,27 +41,18 @@ try
     Check(Directory.GetFiles(config, "settings.json.backup-*").Length == 1 && File.ReadAllText(Directory.GetFiles(config, "settings.json.backup-*")[0]) == original, "Exact reversible settings backup");
     ClaudeSetup.Install(config, "claude-cli", bridge, storage);
     Check(Directory.GetFiles(config, "settings.json.backup-*").Length == 1, "Idempotent installation");
-    using var server = new BrowserReceiver(storage, () => settings, 0);
-    using var stop = new CancellationTokenSource();
-    var serving = server.RunAsync(stop.Token);
-    using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{server.ListeningPort}"), Timeout = TimeSpan.FromSeconds(6) };
-    var web = new UsageSnapshot("claude-web", "claude-browser", "웹 계정 · 개인 Pro 🟢", now, [new("five_hour", "5시간", 37, null, "2시간 후 초기화")]);
-    string payload = JsonSerializer.Serialize(web, JsonData.Options);
-    var denied = await http.PostAsync("/v1/browser/usage", new StringContent(payload, Encoding.UTF8, "application/json"));
-    Check(denied.StatusCode == HttpStatusCode.Unauthorized, "Local receiver requires pairing secret");
-    http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", settings.BrowserPairingKey);
-    var accepted = await http.PostAsync("/v1/browser/usage", new StringContent(payload, Encoding.UTF8, "application/json"));
-    Check(accepted.IsSuccessStatusCode && storage.Read("claude-web")?.Account == web.Account, "Authenticated Korean UTF-8 browser feed");
-    http.DefaultRequestHeaders.Add("Origin", "https://evil.example");
-    var crossOrigin = await http.PostAsync("/v1/browser/usage", new StringContent(payload, Encoding.UTF8, "application/json"));
-    Check(crossOrigin.StatusCode == HttpStatusCode.Forbidden, "Reject web origins even with pairing token");
-    http.DefaultRequestHeaders.Remove("Origin");
-    var bad = await http.PostAsync("/v1/browser/usage", new StringContent(payload.Replace("claude-web", "codex"), Encoding.UTF8, "application/json"));
-    Check(bad.StatusCode == HttpStatusCode.BadRequest, "Browser cannot overwrite CLI profile");
-    var older = web with { ObservedAt = now.AddMinutes(-2), Windows = [new("five_hour", "5시간", 99)] };
-    await http.PostAsync("/v1/browser/usage", new StringContent(JsonSerializer.Serialize(older, JsonData.Options), Encoding.UTF8, "application/json"));
-    Check(storage.Read("claude-web")!.Windows[0].UsedPercent == 37, "Out-of-order snapshots do not replace newer values");
-    stop.Cancel(); server.Dispose(); await serving;
+    storage.Save(claude);
+    storage.Save(claude with { ObservedAt = now.AddMinutes(-2), Windows = [new("five_hour", "5시간", 99)] });
+    Check(storage.Read("claude-cli")!.Windows[0].UsedPercent == 28, "Out-of-order snapshots do not replace newer values");
+    File.WriteAllText(storage.SettingsPath, """{"version":1,"alwaysOnTop":true,"notifications":false,"browserPairingKey":"obsolete","profiles":[{"id":"claude-web","label":"old web","kind":"browser"},{"id":"custom-cli","label":"my CLI","kind":"claude","configDirectory":"C:/custom-claude"},{"id":"codex","label":"Codex CLI","kind":"codex"}]}""");
+    var migrated = storage.LoadSettings();
+    Check(migrated.Version == 2 && migrated.Profiles.Count == 2 && migrated.Profiles.All(p => p.Kind is "claude" or "codex"), "Old browser profile is migrated out");
+    Check(migrated.AlwaysOnTop && !migrated.Notifications && migrated.Profiles[0].ConfigDirectory == "C:/custom-claude", "Migration preserves CLI account and preferences");
+    Check(!File.ReadAllText(storage.SettingsPath).Contains("browserPairingKey", StringComparison.OrdinalIgnoreCase), "Migration removes obsolete browser pairing key");
+    bool rejected = false;
+    try { Storage.Validate(claude with { Source = "claude-browser" }); }
+    catch (InvalidDataException) { rejected = true; }
+    Check(rejected, "Retired browser feed is rejected");
 }
 finally { Directory.Delete(temp, true); }
 Console.WriteLine($"{passed} checks passed");

@@ -15,6 +15,5 @@ if ($LASTEXITCODE -ne 0) { throw '검사 실패' }
 if ($LASTEXITCODE -ne 0) { throw '앱 내보내기 실패' }
 & $dotnetExe publish (Join-Path $PSScriptRoot 'src\UsageMonitor.Bridge\UsageMonitor.Bridge.csproj') -c Release --no-restore --self-contained false -o (Join-Path $out 'bridge') /p:UseSharedCompilation=false
 if ($LASTEXITCODE -ne 0) { throw '연결 도구 내보내기 실패' }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'browser-extension') -Destination $out -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination (Join-Path $out '사용설명서.md') -Force
 Write-Output ('완료: ' + (Join-Path $out 'UsageMonitor.exe'))
