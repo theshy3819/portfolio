@@ -285,8 +285,8 @@ export const projects = [
     },
     "ux": [
       {
-        "title": "업종별 시안 223개",
-        "desc": "GDWEB·Awwwards 선정작 84곳을 분석해 6개 업종 화면을 직접 설계",
+        "title": "업종별 시안 397개",
+        "desc": "GDWEB·Awwwards 선정작을 참고해 기획하고 AI 코딩 도구로 14개 업종을 제작",
         "file": "webo-ux-drafts.jpg",
         "caption": "업종별 시안 첫 화면 6벌"
       },
@@ -317,7 +317,7 @@ export const projects = [
           "id": "drafts",
           "icon": "html",
           "label": "레이아웃 시안",
-          "sub": "6개 업종 223개",
+          "sub": "14개 업종 397개",
           "owner": "mine",
           "col": 0,
           "row": 0
