@@ -1,18 +1,18 @@
 <script setup>
 import Page from '../components/Page.vue'
 
-// UI 개선: 카드마다 화면 + 제목 + 한 문장
+// 개선 사항: 카드마다 화면 + 제목 + 한 문장
 defineProps({ project: Object, num: String, page: Number, total: Number, items: Array })
 </script>
 
 <template>
-  <Page tone="light" :num="num" :label="`Project — ${project.name}`" :page="page" :total="total" :foot="project.name" foot-right="UI 개선">
+  <Page tone="light" :num="num" :label="`Project — ${project.name}`" :page="page" :total="total" :foot="project.name" foot-right="개선 사항">
     <div
       class="ux"
       :style="{ '--g1': project.hero?.glow?.[0] ?? '#888', '--g2': project.hero?.glow?.[1] ?? project.hero?.glow?.[0] ?? '#888' }"
     >
       <header class="ux-head">
-        <h2 class="page-title">UI 개선</h2>
+        <h2 class="page-title">개선 사항</h2>
         <p v-if="project.ux_lead" class="kr-lead">{{ project.ux_lead }}</p>
       </header>
       <ol class="cards" :class="`n${items.length}`">

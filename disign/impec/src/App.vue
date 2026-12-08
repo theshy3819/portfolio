@@ -30,7 +30,7 @@ const uxFor = (p) => (p.ux ?? []).map((u) => ({ ...u, src: fileFor(u.file) }))
 const pad = (n) => String(n).padStart(2, '0')
 const worksFor = (list) => (list ?? []).map((w) => ({ ...w, src: fileFor(w.file) }))
 
-// 쪽 구성: 표지 · 프로필 · 스킬 · 개발자가 된 이유 · 목차 · 프로젝트(개요·기획 배경 · UI 개선 · 아키텍처) · 연락처
+// 쪽 구성: 표지 · 프로필 · 스킬 · 개발자가 된 이유 · 목차 · 프로젝트(개요·기획 배경 · 개선 사항 · 아키텍처) · 연락처
 const list = []
 // 표지에도 프로젝트 화면을 보여 주므로 목차처럼 프로젝트 목록을 나중에 채움
 const coverEntry = { is: CoverPage, props: { meta, profile, projects: [] } }
