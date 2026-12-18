@@ -48,7 +48,7 @@ export const history = {
   ],
   "education": [
     {
-      "when": "2026",
+      "when": "2026.12",
       "title": "삼성 청년 SW·AI 아카데미(SSAFY) 15기",
       "sub": "수료"
     },
