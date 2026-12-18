@@ -35,6 +35,10 @@ export const history = {
   "certificates": [
     {
       "kind": "국가기술자격",
+      "name": "정보처리기사"
+    },
+    {
+      "kind": "국가기술자격",
       "name": "웹디자인기능사"
     },
     {
